@@ -1,5 +1,5 @@
 'use strict';
-/* Largus Field. All data stays in this phone's IndexedDB; nothing is sent anywhere by this app. */
+/* Largus AI. Bots are in bots.js. All data stays in this phone's IndexedDB; nothing is sent anywhere by this app. */
 const $=i=>document.getElementById(i);
 const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k.flat().filter(x=>x!=null&&x!==false));return e};
 const btn=(t,f,c='')=>el('button',{type:'button',textContent:t,onclick:f,className:c});
@@ -16,7 +16,7 @@ const vcard=m=>['BEGIN:VCARD','VERSION:3.0','N:;'+vc(m.name)+';;;','FN:'+vc(m.na
 const pad=n=>String(n).padStart(2,'0'),stamp=d=>d.getUTCFullYear()+pad(d.getUTCMonth()+1)+pad(d.getUTCDate())+'T'+pad(d.getUTCHours())+pad(d.getUTCMinutes())+'00Z';
 const ics=(n,when)=>['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Largus Field//EN','BEGIN:VEVENT','UID:'+n.id+'@largus-field','DTSTAMP:'+stamp(new Date()),'DTSTART:'+stamp(when),'DURATION:PT15M','SUMMARY:'+vc('Follow up: '+(n.who||n.text.slice(0,40)||'note')),'DESCRIPTION:'+vc(text(n)),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Follow up','TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
 const text=n=>[new Date(n.at).toLocaleString(),n.mission,n.who&&'Who: '+n.who,n.where&&'Where: '+n.where,n.contact&&'Contact: '+n.contact,n.text,n.next&&'Next: '+n.next].filter(Boolean).join('\n');
-const share=async(name,type,body)=>{const f=new File([body],name,{type});if(type==='text/plain'&&navigator.share){try{await navigator.share({title:'Largus Field',text:body});return}catch(e){if(e.name==='AbortError')return}}
+const share=async(name,type,body)=>{const f=new File([body],name,{type});if(type==='text/plain'&&navigator.share){try{await navigator.share({title:'Largus AI',text:body});return}catch(e){if(e.name==='AbortError')return}}
   const a=el('a',{href:URL.createObjectURL(f),download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);say('Saved in your downloads: '+name)};
 
 /* speech: Chrome turns it into text online; the phone keyboard's microphone also works */
@@ -33,7 +33,11 @@ const START=[
  {id:'m2',name:'Mission 2: Hanze, and documentation',aim:'Get one name at Hanze who can put a student team on a first prototype. Document every talk within ten minutes.',line:'Ik zoek een studententeam dat een eerste prototype wil maken van een meetapparaat. Waar zou dit idee volgens u op stuklopen?',ask:'Bij welke opleiding past deze opdracht?\\nWanneer moet een opdracht binnen zijn voor het semester van februari?\\nWat moet ik op papier zetten?\\nMag ik uw naam noteren?',done:false},
  {id:'m3',name:'Mission 3: The company',aim:'Know what founding the company costs, risks and changes, before signing anything.',line:'Ik wil een bv oprichten voor software. Wat zou u mij afraden?',ask:'Wat kost het in totaal?\nWaar ben ik zelf voor aansprakelijk?\nWat moet ik eerst regelen?',done:false}];
 const missions=async()=>await kv('missions')||START.map(m=>({...m}));
-let mis=null;
+let mis=null,order='',speech='en-GB';
+const obey=q=>{q=q.trim();if(!q)return say('Tell me what you need first.');const t=route(q);order='';
+ if(t.go){if(t.go==='new'){draft={...blank(),text:t.text};setkv('draft',draft).then(()=>go('new'))}else go(t.go);return}
+ const open=()=>{const a=el('a',{href:PAGE+t.bot.a,target:'_blank',rel:'noopener'});document.body.append(a);a.click();a.remove()};
+ const p=navigator.clipboard?navigator.clipboard.writeText(q):Promise.reject();p.then(()=>say(t.bot.n+' is open. Your order is copied: paste it there.'),()=>say(t.bot.n+' is open. Give your order there.'));open();draw()};
 /* views */
 let draft=null,cur=null,ask=null,urls=[];
 const blank=()=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),at:Date.now(),who:'',where:'',contact:'',text:'',next:'',mission:'',photo:null,audio:null});
@@ -42,18 +46,21 @@ const field=(o,k,l,rows,ph)=>{const i=rows?el('textarea',{rows}):el('input',{typ
 const url=b=>{const u=URL.createObjectURL(b);urls.push(u);return u};
 const small=async f=>{const b=await createImageBitmap(f),k=Math.min(1,1600/Math.max(b.width,b.height)),c=el('canvas',{width:Math.round(b.width*k),height:Math.round(b.height*k)});c.getContext('2d').drawImage(b,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',.82))};
 const V={
-async home(){const L=await all(),due=L.filter(n=>n.next),Q=await missions();return [
-  el('h1',{},'What do you need?'),el('div',{className:'big'},btn('New note',()=>go('new'),'go'),btn('Show my card',()=>go('card')),btn('Take their details',()=>go('receive'))),
+async home(){const L=await all(),due=L.filter(n=>n.next),Q=await missions(),o=el('textarea',{id:'order',rows:2,value:order,placeholder:'Make a website for a bakery'}),hint=el('p',{className:'s',id:'who'}),look=()=>{order=o.value;const t=order.trim()&&route(order);hint.textContent=!t?'I choose the right bot for you.':t.bot?'This goes to '+t.bot.n+'.':'I do this here.'};o.oninput=look;look();
+  return [el('h1',{},'Your orders, sir?'),el('label',{style:'margin-top:0'},el('span',{},'Tell Largus what you need'),o),hint,el('div',{className:'row'},mic(o,()=>speech),btn('Go',()=>obey(o.value),'go')),
+  el('div',{className:'row'},btn('New note',()=>go('new')),btn('My card',()=>go('card')),btn('Take their details',()=>go('receive')),btn('All bots',()=>go('bots'))),
   ask&&el('div',{className:'row'},btn('Install on this phone',install,'go')),
   el('h2',{},'Missions'),Q.map(m=>{const b=btn('',()=>{mis=m.id;go('mission')},'it'),c=L.filter(n=>n.mission===m.name).length;b.append(el('b',{},(m.done?'\u2713 ':'')+m.name),m.aim,el('small',{},'\n'+c+(c===1?' note':' notes')));return b}),
   el('details',{},el('summary',{style:'cursor:pointer;font-weight:600;min-height:44px;padding:10px 0'},'Our tenets'),TENETS.map(t=>el('p',{},t))),
   el('h2',{},due.length?'Follow up':'Nothing to follow up'),due.slice(0,5).map(item)]},
+async bots(){return [el('h1',{},'All bots'),el('p',{className:'s'},'They think inside Claude, on your own account. Stay signed in to Claude on this phone.'),
+  BOTS.map(b=>{const a=el('a',{href:PAGE+b.a,target:'_blank',rel:'noopener',className:'it bot'});a.append(el('b',{},b.n),b.d);return a})]},
 async mission(){const Q=await missions(),m=Q.find(x=>x.id===mis);if(!m)return V.home();const keep=()=>setkv('missions',Q),f=(k,l,n)=>{const x=field(m,k,l,n);x.lastChild.addEventListener('change',keep);return x},mine=(await all()).filter(n=>n.mission===m.name);
   return [el('h1',{},m.name),el('p',{},m.aim),el('div',{className:'card'},el('p',{lang:'nl',style:'font-weight:700'},m.line),m.ask.split('\n').filter(Boolean).map(q=>el('p',{lang:'nl'},q))),
   el('div',{className:'row'},btn('Write it down',()=>{draft={...blank(),mission:m.name};setkv('draft',draft).then(()=>go('new'))},'go'),btn(m.done?'Open again':'Mission done',async()=>{m.done=!m.done;await keep();draw()})),
   el('h2',{},mine.length?'What we know':'Nothing written down yet'),mine.map(item),
   el('details',{},el('summary',{style:'cursor:pointer;font-weight:600;min-height:44px;padding:10px 0'},'Change this mission'),f('aim','Aim',2),f('line','The claim or question they may challenge',3),f('ask','Then ask, one per line',4))]},
-async new(){if(!draft)draft=await kv('draft')||blank();const t=field(draft,'text','What happened?',5,'Speak or type'),box=t.querySelector('textarea'),lang=el('select',{id:'lang',ariaLabel:'Speech language'},el('option',{value:'en-GB',textContent:'English'}),el('option',{value:'nl-NL',textContent:'Dutch'}));const Q=await missions();lang.value=await kv('lang')||'en-GB';lang.onchange=()=>setkv('lang',lang.value);
+async new(){if(!draft)draft=await kv('draft')||blank();const t=field(draft,'text','What happened?',5,'Speak or type'),box=t.querySelector('textarea'),lang=el('select',{id:'lang',ariaLabel:'Speech language'},el('option',{value:'en-GB',textContent:'English'}),el('option',{value:'nl-NL',textContent:'Dutch'}));const Q=await missions();lang.value=await kv('lang')||'en-GB';lang.onchange=()=>{speech=lang.value;setkv('lang',speech)};
   const pic=el('input',{type:'file',accept:'image/*',hidden:true});pic.setAttribute('capture','environment');pic.onchange=async()=>{if(!pic.files[0])return;try{draft.photo=await small(pic.files[0]);await setkv('draft',draft);draw()}catch(e){say('That photo could not be used.')}};
   return [el('h1',{},'New note'),t,el('div',{className:'row'},mic(box,()=>lang.value),recorder(),el('label',{className:'file',style:'margin:0'},draft.photo?'Replace photo':'Photo',pic)),SR&&lang,
   draft.photo&&el('img',{className:'ph',src:url(draft.photo),alt:'Photo in this note'}),draft.audio&&el('audio',{controls:true,src:url(draft.audio)}),
@@ -86,11 +93,11 @@ const item=n=>{const b=btn('',()=>{cur=n.id;go('note')},'it');b.append(el('b',{}
 let mr=null;const recorder=()=>{if(!window.MediaRecorder||!navigator.mediaDevices)return null;const b=btn(draft.audio?'Record again':'Record',async()=>{if(mr){mr.stop();return}try{const s=await navigator.mediaDevices.getUserMedia({audio:true}),p=[],d=draft;mr=new MediaRecorder(s);mr.ondataavailable=e=>p.push(e.data);mr.onstop=async()=>{s.getTracks().forEach(t=>t.stop());d.audio=new Blob(p,{type:mr.mimeType});mr=null;if(draft===d){await setkv('draft',d);if(location.hash==='#new')draw()}};mr.start();b.textContent='Stop recording';b.className='bad'}catch(e){mr=null;say('The microphone is blocked. Allow it in the site settings.')}});return b};
 const install=async()=>{if(!ask)return;ask.prompt();const r=await ask.userChoice;ask=null;if(r.outcome==='accepted')say('Largus is being installed.');draw()};
 const quick=async()=>{if(!('serviceWorker' in navigator))return;const r=await navigator.serviceWorker.ready;if(!(await kv('quick'))){(await r.getNotifications({tag:'quick'})).forEach(n=>n.close());return}if(Notification.permission!=='granted')return;
-  await r.showNotification('Largus is ready',{body:'Tap for a new note',tag:'quick',silent:true,requireInteraction:true,icon:'icon-192.png',badge:'icon-192.png',data:{go:'new'},actions:[{action:'new',title:'New note'},{action:'receive',title:'Take details'}]})};
+  await r.showNotification('Largus AI is ready',{body:'Tap to give an order',tag:'quick',silent:true,requireInteraction:true,icon:'icon-192.png',badge:'icon-192.png',data:{go:'home'},actions:[{action:'new',title:'New note'},{action:'receive',title:'Take details'}]})};
 let turn=0;const draw=async()=>{const me=++turn,h=location.hash.slice(1),v=Object.hasOwn(V,h)?h:'home';if(rec)rec.stop();if(mr&&v!=='new')mr.stop();const old=urls;urls=[];let k;try{k=await V[v]()}catch(e){k=[el('h1',{},'Largus could not open its storage'),el('p',{},'Close private browsing or free some space, then open it again.')]}if(me!==turn)return;
   $('m').replaceChildren(...k.flat().filter(Boolean));old.forEach(u=>URL.revokeObjectURL(u));document.querySelectorAll('nav button').forEach(b=>b.dataset.go===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'))};
 document.querySelector('nav').onclick=e=>{const v=e.target.dataset.go;if(v)go(v)};
 addEventListener('hashchange',()=>{scrollTo(0,0);draw()});
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;if(['','#home','#setup'].includes(location.hash))draw()});
-if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&Object.hasOwn(V,e.data.go))go(e.data.go)});quick().catch(()=>{})}
-navigator.storage?.persist?.().catch(()=>{});draw();
+if('serviceWorker' in navigator){if(navigator.serviceWorker.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>say('Largus AI has been updated. Close the app and open it again.'));navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&Object.hasOwn(V,e.data.go))go(e.data.go)});quick().catch(()=>{})}
+navigator.storage?.persist?.().catch(()=>{});kv('lang').then(l=>{if(l)speech=l}).catch(()=>{});draw();
