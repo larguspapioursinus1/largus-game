@@ -99,5 +99,5 @@ let turn=0;const draw=async()=>{const me=++turn,h=location.hash.slice(1),v=Objec
 document.querySelector('nav').onclick=e=>{const v=e.target.dataset.go;if(v)go(v)};
 addEventListener('hashchange',()=>{scrollTo(0,0);draw()});
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;if(['','#home','#setup'].includes(location.hash))draw()});
-if('serviceWorker' in navigator){if(navigator.serviceWorker.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>say('Largus AI has been updated. Close the app and open it again.'));navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&Object.hasOwn(V,e.data.go))go(e.data.go)});quick().catch(()=>{})}
+if('serviceWorker' in navigator){if(navigator.serviceWorker.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(['#new','#receive','#setup'].includes(location.hash)||order.trim()||rec||mr)say('Largus AI has been updated. Close the app and open it again.');else location.reload()});navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&Object.hasOwn(V,e.data.go))go(e.data.go)});quick().catch(()=>{})}
 navigator.storage?.persist?.().catch(()=>{});kv('lang').then(l=>{if(l)speech=l}).catch(()=>{});draw();
